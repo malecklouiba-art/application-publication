@@ -57,7 +57,7 @@ Points clés :
 | Phase    | Contenu                                                                       |
 | -------- | ----------------------------------------------------------------------------- |
 | 1 (fait) | Monorepo, schéma Prisma complet, squelette NestJS, shell frontend premium     |
-| 2        | Auth frontend (login/register), gestion des workspaces et membres             |
+| 2 (fait) | Auth frontend (login/register), gestion des workspaces et membres, dashboard branché sur l'API réelle |
 | 3        | OAuth réel Instagram / Facebook / Snapchat, connexion multi-comptes           |
 | 4        | Studio de création (éditeur + IA Gemini) relié au panneau de prévisualisation |
 | 5        | Calendrier drag-and-drop, file d'attente, historique                          |
@@ -68,8 +68,10 @@ Points clés :
 
 ## Limitation connue de cet environnement
 
-Le bac à sable de développement utilisé pour ce Phase 1 bloque les téléchargements
-d'images Docker (registre Docker Hub via CDN). `docker/docker-compose.yml` est donc
-non testé en conditions réelles ici — build, lint et tests unitaires (backend + Prisma)
-ont servi de garde-fou. À tester en local ou en CI avec accès réseau standard avant
-la Phase 2.
+Le bac à sable de développement bloque les téléchargements d'images Docker
+(registre Docker Hub via CDN) — `docker/docker-compose.yml` n'a donc pas pu être
+testé tel quel ici. En Phase 2, Postgres 16 et Redis installés nativement dans le
+bac à sable ont servi à valider le flux complet en conditions réelles (inscription,
+connexion, bootstrap de workspace, invitation de membre, déconnexion/reconnexion).
+`docker-compose` reste la voie recommandée en local ; à confirmer en CI avec accès
+réseau standard.
