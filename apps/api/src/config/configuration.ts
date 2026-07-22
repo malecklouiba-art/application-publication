@@ -9,6 +9,20 @@ export interface AppConfig {
     accessExpiresIn: string;
     refreshExpiresIn: string;
   };
+  oauth: {
+    stateSecret: string;
+    tokenEncryptionKey: string;
+    meta: {
+      clientId: string;
+      clientSecret: string;
+      redirectUri: string;
+    };
+    snapchat: {
+      clientId: string;
+      clientSecret: string;
+      redirectUri: string;
+    };
+  };
 }
 
 export default (): AppConfig => ({
@@ -21,5 +35,22 @@ export default (): AppConfig => ({
     refreshSecret: process.env.JWT_REFRESH_SECRET ?? '',
     accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN ?? '15m',
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '30d',
+  },
+  oauth: {
+    stateSecret: process.env.OAUTH_STATE_SECRET ?? '',
+    tokenEncryptionKey: process.env.TOKEN_ENCRYPTION_KEY ?? '',
+    meta: {
+      clientId: process.env.META_CLIENT_ID ?? '',
+      clientSecret: process.env.META_CLIENT_SECRET ?? '',
+      redirectUri:
+        process.env.META_REDIRECT_URI ?? 'http://localhost:3001/api/social-accounts/callback/meta',
+    },
+    snapchat: {
+      clientId: process.env.SNAPCHAT_CLIENT_ID ?? '',
+      clientSecret: process.env.SNAPCHAT_CLIENT_SECRET ?? '',
+      redirectUri:
+        process.env.SNAPCHAT_REDIRECT_URI ??
+        'http://localhost:3001/api/social-accounts/callback/snapchat',
+    },
   },
 });

@@ -54,17 +54,17 @@ Points clés :
 
 ## Roadmap
 
-| Phase    | Contenu                                                                       |
-| -------- | ----------------------------------------------------------------------------- |
-| 1 (fait) | Monorepo, schéma Prisma complet, squelette NestJS, shell frontend premium     |
+| Phase    | Contenu                                                                                               |
+| -------- | ----------------------------------------------------------------------------------------------------- |
+| 1 (fait) | Monorepo, schéma Prisma complet, squelette NestJS, shell frontend premium                             |
 | 2 (fait) | Auth frontend (login/register), gestion des workspaces et membres, dashboard branché sur l'API réelle |
-| 3        | OAuth réel Instagram / Facebook / Snapchat, connexion multi-comptes           |
-| 4        | Studio de création (éditeur + IA Gemini) relié au panneau de prévisualisation |
-| 5        | Calendrier drag-and-drop, file d'attente, historique                          |
-| 6        | Médiathèque (upload S3, compression, dossiers/tags/favoris)                   |
-| 7        | Intégration Gemini AI (légendes, hashtags, réécriture, analyse média)         |
-| 8        | Automatisations (récurrence avancée, duplication de campagnes)                |
-| 9        | Durcissement sécurité, tests e2e, observabilité, performance                  |
+| 3 (fait) | OAuth réel Instagram / Facebook / Snapchat, connexion multi-comptes                                   |
+| 4        | Studio de création (éditeur + IA Gemini) relié au panneau de prévisualisation                         |
+| 5        | Calendrier drag-and-drop, file d'attente, historique                                                  |
+| 6        | Médiathèque (upload S3, compression, dossiers/tags/favoris)                                           |
+| 7        | Intégration Gemini AI (légendes, hashtags, réécriture, analyse média)                                 |
+| 8        | Automatisations (récurrence avancée, duplication de campagnes)                                        |
+| 9        | Durcissement sécurité, tests e2e, observabilité, performance                                          |
 
 ## Limitation connue de cet environnement
 
@@ -75,3 +75,30 @@ bac à sable ont servi à valider le flux complet en conditions réelles (inscri
 connexion, bootstrap de workspace, invitation de membre, déconnexion/reconnexion).
 `docker-compose` reste la voie recommandée en local ; à confirmer en CI avec accès
 réseau standard.
+
+## Phase 3 — OAuth réel : ce qu'il reste à faire côté compte
+
+Le code d'intégration (Meta Graph API pour Facebook + Instagram, Snapchat Marketing
+API OAuth2) est réel et complet — mais activer les connexions en conditions réelles
+nécessite des identifiants que seul le titulaire du projet peut obtenir :
+
+1. **Meta** : créer une app sur https://developers.facebook.com/apps, ajouter le
+   produit "Facebook Login for Business", déclarer `META_REDIRECT_URI` (voir
+   `.env.example`) dans les URI de redirection valides, puis remplir
+   `META_CLIENT_ID` / `META_CLIENT_SECRET`. Une app en mode développement suffit pour
+   tester avec les comptes ajoutés comme testeurs ; le mode production nécessite la
+   revue des permissions `instagram_content_publish`, `pages_manage_posts`, etc. par
+   Meta.
+2. **Snapchat** : créer une app sur https://businesshelp.snapchat.com (Marketing
+   API), déclarer `SNAPCHAT_REDIRECT_URI`, remplir `SNAPCHAT_CLIENT_ID` /
+   `SNAPCHAT_CLIENT_SECRET`. Snapchat n'expose pas d'API publique de publication
+   organique généralement disponible (contrairement à Meta) — la Phase 3 connecte
+   le compte (organisation + ad account) ; la publication effective en Phase 4/5
+   dépendra de l'obtention d'un accès partenaire Snap.
+3. Définir `OAUTH_STATE_SECRET` et `TOKEN_ENCRYPTION_KEY` (n'importe quelle chaîne
+   secrète suffisamment longue) — respectivement pour signer le paramètre `state`
+   anti-CSRF et chiffrer les tokens stockés en base.
+
+Sans ces identifiants, le bouton "Connecter" redirige bien vers le vrai écran
+d'autorisation Meta/Snapchat (validé dans ce bac à sable), mais l'échange de code
+échoue puisque l'app n'existe pas encore côté fournisseur.
