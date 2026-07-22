@@ -50,21 +50,12 @@ async function parseErrorMessage(response: Response): Promise<string> {
   return response.statusText || 'Une erreur est survenue';
 }
 
-export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { body, skipAuth, headers, ...rest } = options;
-  const accessToken = useAuthStore.getState().accessToken;
-
-  const doFetch = async (): Promise<Response> =>
-    fetch(`${API_URL}${path}`, {
-      ...rest,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(accessToken && !skipAuth ? { Authorization: `Bearer ${accessToken}` } : {}),
-        ...headers,
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-
+// Retries once after a silent token refresh on 401 — shared by both the JSON
+// and multipart-upload request paths below.
+async function fetchWithAuthRetry(
+  doFetch: () => Promise<Response>,
+  skipAuth?: boolean,
+): Promise<Response> {
   let response = await doFetch();
 
   if (response.status === 401 && !skipAuth) {
@@ -77,13 +68,51 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     }
   }
 
+  return response;
+}
+
+async function toResult<T>(response: Response): Promise<T> {
   if (!response.ok) {
     throw new ApiError(response.status, await parseErrorMessage(response));
   }
-
   if (response.status === 204) {
     return undefined as T;
   }
-
   return (await response.json()) as T;
+}
+
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { body, skipAuth, headers, ...rest } = options;
+
+  const doFetch = async (): Promise<Response> => {
+    const accessToken = useAuthStore.getState().accessToken;
+    return fetch(`${API_URL}${path}`, {
+      ...rest,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken && !skipAuth ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...headers,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  };
+
+  const response = await fetchWithAuthRetry(doFetch, skipAuth);
+  return toResult<T>(response);
+}
+
+// multipart/form-data upload — no Content-Type header, so the browser sets
+// the multipart boundary itself.
+export async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
+  const doFetch = async (): Promise<Response> => {
+    const accessToken = useAuthStore.getState().accessToken;
+    return fetch(`${API_URL}${path}`, {
+      method: 'POST',
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      body: formData,
+    });
+  };
+
+  const response = await fetchWithAuthRetry(doFetch);
+  return toResult<T>(response);
 }

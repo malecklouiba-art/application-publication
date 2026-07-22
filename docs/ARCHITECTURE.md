@@ -54,17 +54,16 @@ Points clés :
 
 ## Roadmap
 
-| Phase    | Contenu                                                                                               |
-| -------- | ----------------------------------------------------------------------------------------------------- |
-| 1 (fait) | Monorepo, schéma Prisma complet, squelette NestJS, shell frontend premium                             |
-| 2 (fait) | Auth frontend (login/register), gestion des workspaces et membres, dashboard branché sur l'API réelle |
-| 3 (fait) | OAuth réel Instagram / Facebook / Snapchat, connexion multi-comptes                                   |
-| 4        | Studio de création (éditeur + IA Gemini) relié au panneau de prévisualisation                         |
-| 5        | Calendrier drag-and-drop, file d'attente, historique                                                  |
-| 6        | Médiathèque (upload S3, compression, dossiers/tags/favoris)                                           |
-| 7        | Intégration Gemini AI (légendes, hashtags, réécriture, analyse média)                                 |
-| 8        | Automatisations (récurrence avancée, duplication de campagnes)                                        |
-| 9        | Durcissement sécurité, tests e2e, observabilité, performance                                          |
+| Phase    | Contenu                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------- |
+| 1 (fait) | Monorepo, schéma Prisma complet, squelette NestJS, shell frontend premium                               |
+| 2 (fait) | Auth frontend (login/register), gestion des workspaces et membres, dashboard branché sur l'API réelle   |
+| 3 (fait) | OAuth réel Instagram / Facebook / Snapchat, connexion multi-comptes                                     |
+| 4 (fait) | Studio de création (upload média, éditeur, IA Gemini) relié en temps réel au panneau de prévisualisation |
+| 5        | Calendrier drag-and-drop, file d'attente (publication effective via BullMQ), historique                 |
+| 6        | Médiathèque avancée (S3, compression, dossiers/tags/favoris — l'upload de base existe depuis la Phase 4) |
+| 7        | Automatisations (récurrence avancée, duplication de campagnes)                                          |
+| 8        | Durcissement sécurité, tests e2e, observabilité, performance                                            |
 
 ## Limitation connue de cet environnement
 
@@ -102,3 +101,34 @@ nécessite des identifiants que seul le titulaire du projet peut obtenir :
 Sans ces identifiants, le bouton "Connecter" redirige bien vers le vrai écran
 d'autorisation Meta/Snapchat (validé dans ce bac à sable), mais l'échange de code
 échoue puisque l'app n'existe pas encore côté fournisseur.
+
+## Phase 4 — Studio de création
+
+- **Upload média** : `POST /api/media` (multipart) stocke sur disque local et sert
+  via `/uploads` (voir `LocalMediaStorageDriver`). Interface `MediaStorageDriver`
+  pensée pour qu'un driver S3 (Phase 6) se substitue sans toucher `MediaService`.
+- **IA Gemini** : `POST /api/ai/generate` couvre les 9 actions du cahier des charges
+  (légende, hashtags, réécriture, optimisation par réseau, idées, tons, version
+  courte, analyse d'image). Le SDK `@google/genai` est chargé en `import()`
+  dynamique (voir note ci-dessous) ; sans `GOOGLE_GEMINI_API_KEY`, l'API répond
+  clairement 503 au lieu d'échouer silencieusement. Clé gratuite sur
+  https://aistudio.google.com/apikey.
+- **Panneau de prévisualisation temps réel** : sur la route `/composer`, il lit le
+  store Zustand partagé `composer-draft-store` (légende, média, format) au lieu du
+  mock statique — validé de bout en bout dans ce bac à sable (frappe → rendu
+  Instagram instantané, upload → média affiché dans l'aperçu).
+- **Publication "immédiate"** volontairement absente : sans moteur de file
+  d'attente (BullMQ, prévu Phase 5), il n'y a rien de réel à déclencher. Le studio
+  n'propose que Brouillon / Programmer, pas de faux bouton "Publier maintenant".
+
+### Note technique : pourquoi `packages/types` est un fichier unique
+
+Ce bac à sable exécute Node 22.22.2 avec le *type-stripping* natif de TypeScript
+actif par défaut (`--experimental-strip-types`). Contrairement à `ts-node`, ce
+mode exige des extensions explicites sur les imports relatifs — et Next.js
+attend l'inverse (imports sans extension) pour transpiler correctement les
+packages du monorepo en développement. Plutôt que de complexifier chaque
+tsconfig pour concilier ces deux exigences contradictoires, `packages/types`
+n'a volontairement aucun import relatif interne (tout tient dans
+`src/index.ts`) : le problème ne se pose simplement plus. À garder en tête en
+ajoutant de nouveaux types.

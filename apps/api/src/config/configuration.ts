@@ -1,8 +1,13 @@
 export interface AppConfig {
   apiPort: number;
   webUrl: string;
+  publicApiUrl?: string;
   databaseUrl: string;
   redisUrl: string;
+  gemini: {
+    apiKey: string;
+    model: string;
+  };
   jwt: {
     accessSecret: string;
     refreshSecret: string;
@@ -28,8 +33,13 @@ export interface AppConfig {
 export default (): AppConfig => ({
   apiPort: parseInt(process.env.API_PORT ?? '3001', 10),
   webUrl: process.env.WEB_URL ?? 'http://localhost:3000',
+  publicApiUrl: process.env.PUBLIC_API_URL,
   databaseUrl: process.env.DATABASE_URL ?? '',
   redisUrl: process.env.REDIS_URL ?? 'redis://localhost:6379',
+  gemini: {
+    apiKey: process.env.GOOGLE_GEMINI_API_KEY ?? '',
+    model: process.env.GOOGLE_GEMINI_MODEL ?? 'gemini-2.5-flash',
+  },
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET ?? '',
     refreshSecret: process.env.JWT_REFRESH_SECRET ?? '',

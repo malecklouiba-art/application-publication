@@ -22,3 +22,4 @@ pnpm-debug.log*
 .idea/
 
 packages/database/generated/
+apps/api/uploads/

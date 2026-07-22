@@ -1,7 +1,19 @@
 import { Injectable } from '@nestjs/common';
-import type { Media } from '@app/database';
+import type { Media, MediaType } from '@app/database';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UpdateMediaDto } from './dto/update-media.dto';
+
+export interface CreateMediaInput {
+  workspaceId: string;
+  uploadedById: string;
+  type: MediaType;
+  url: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  altText?: string;
+  folder?: string;
+}
 
 @Injectable()
 export class MediaRepository {
@@ -17,6 +29,10 @@ export class MediaRepository {
 
   findByIdInWorkspace(id: string, workspaceId: string): Promise<Media | null> {
     return this.prisma.client.media.findFirst({ where: { id, workspaceId } });
+  }
+
+  create(data: CreateMediaInput): Promise<Media> {
+    return this.prisma.client.media.create({ data });
   }
 
   update(id: string, dto: UpdateMediaDto): Promise<Media> {
