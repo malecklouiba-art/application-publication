@@ -1,4 +1,5 @@
-import type { PostType, SocialPlatform } from './social-platform';
+import type { PostType } from './social-platform';
+import type { SocialAccountDto } from './social-account';
 
 export const POST_STATUSES = [
   'DRAFT',
@@ -22,29 +23,47 @@ export interface MediaAssetDto {
   durationSeconds?: number | null;
 }
 
+export interface PostMediaDto {
+  mediaId: string;
+  position: number;
+  media: MediaAssetDto;
+}
+
 export interface PostTargetDto {
   id: string;
   socialAccountId: string;
-  platform: SocialPlatform;
   captionOverride?: string | null;
   status: 'PENDING' | 'PUBLISHING' | 'PUBLISHED' | 'FAILED' | 'CANCELLED';
   errorMessage?: string | null;
+  socialAccount: SocialAccountDto;
 }
 
+export interface ScheduleDto {
+  id: string;
+  scheduledAt: string;
+  timezone: string;
+  isRecurring: boolean;
+  recurrenceFrequency: 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'CUSTOM';
+  recurrenceRule?: string | null;
+}
+
+// Mirrors the shape returned by GET /api/posts (Prisma post + its relations).
 export interface PostDto {
   id: string;
   workspaceId: string;
+  authorId: string;
   type: PostType;
   status: PostStatus;
   caption: string | null;
   altText: string | null;
   location: string | null;
   firstComment: string | null;
-  media: MediaAssetDto[];
+  media: PostMediaDto[];
   targets: PostTargetDto[];
-  scheduledAt: string | null;
+  schedule: ScheduleDto | null;
   createdAt: string;
   updatedAt: string;
+  publishedAt: string | null;
 }
 
 export interface CreatePostInput {

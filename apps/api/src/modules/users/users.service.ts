@@ -1,13 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { User } from '@app/database';
-import { UsersRepository } from './users.repository';
+import { UsersRepository, type SafeUser } from './users.repository';
 import type { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Injectable()
 export class UsersService {
   constructor(private readonly usersRepository: UsersRepository) {}
 
-  async getById(id: string): Promise<User> {
+  async getById(id: string): Promise<SafeUser> {
     const user = await this.usersRepository.findById(id);
     if (!user) {
       throw new NotFoundException('User not found');
@@ -15,7 +14,7 @@ export class UsersService {
     return user;
   }
 
-  updateProfile(id: string, dto: UpdateProfileDto): Promise<User> {
+  updateProfile(id: string, dto: UpdateProfileDto): Promise<SafeUser> {
     return this.usersRepository.updateProfile(id, dto);
   }
 }
