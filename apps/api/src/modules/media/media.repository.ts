@@ -1,0 +1,29 @@
+import { Injectable } from '@nestjs/common';
+import type { Media } from '@app/database';
+import { PrismaService } from '../prisma/prisma.service';
+import type { UpdateMediaDto } from './dto/update-media.dto';
+
+@Injectable()
+export class MediaRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  list(workspaceId: string, folder?: string): Promise<Media[]> {
+    return this.prisma.client.media.findMany({
+      where: { workspaceId, folder },
+      include: { tags: { include: { tag: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  findByIdInWorkspace(id: string, workspaceId: string): Promise<Media | null> {
+    return this.prisma.client.media.findFirst({ where: { id, workspaceId } });
+  }
+
+  update(id: string, dto: UpdateMediaDto): Promise<Media> {
+    return this.prisma.client.media.update({ where: { id }, data: dto });
+  }
+
+  delete(id: string): Promise<Media> {
+    return this.prisma.client.media.delete({ where: { id } });
+  }
+}

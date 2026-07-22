@@ -1,0 +1,425 @@
+// Schema Prisma — Social Scheduler SaaS
+// Phase 1 : modelisation complete des entites coeur du produit.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum SocialPlatform {
+  INSTAGRAM
+  FACEBOOK
+  SNAPCHAT
+  TIKTOK
+  LINKEDIN
+  TWITTER
+  PINTEREST
+  THREADS
+  YOUTUBE
+}
+
+enum SocialAccountStatus {
+  CONNECTED
+  EXPIRED
+  ERROR
+  DISCONNECTED
+}
+
+enum PostType {
+  POST
+  STORY
+  REEL
+}
+
+enum PostStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  CANCELLED
+}
+
+enum PostTargetStatus {
+  PENDING
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  CANCELLED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum RecurrenceFrequency {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+  CUSTOM
+}
+
+enum NotificationType {
+  POST_PUBLISHED
+  POST_FAILED
+  ACCOUNT_EXPIRED
+  TOKEN_EXPIRED
+  SYSTEM
+}
+
+enum ActivityAction {
+  POST_CREATED
+  POST_UPDATED
+  POST_DELETED
+  POST_PUBLISHED
+  POST_FAILED
+  ACCOUNT_CONNECTED
+  ACCOUNT_DISCONNECTED
+  MEMBER_INVITED
+  MEMBER_REMOVED
+  SETTINGS_UPDATED
+}
+
+// ---------------------------------------------------------------------------
+// Identity & Access
+// ---------------------------------------------------------------------------
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  passwordHash    String
+  name            String
+  avatarUrl       String?
+  emailVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  memberships       WorkspaceMember[]
+  authoredPosts     Post[]            @relation("PostAuthor")
+  uploadedMedia     Media[]           @relation("MediaUploader")
+  notifications     Notification[]
+  sessions          Session[]
+  activityLogs      ActivityLog[]     @relation("ActivityActor")
+  connectedAccounts SocialAccount[]   @relation("SocialAccountConnector")
+
+  @@map("users")
+}
+
+// Refresh-token sessions for JWT rotation / revocation.
+model Session {
+  id               String   @id @default(cuid())
+  userId           String
+  refreshTokenHash String
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Workspace {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  logoUrl   String?
+  timezone  String   @default("UTC")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members        WorkspaceMember[]
+  socialAccounts SocialAccount[]
+  posts          Post[]
+  media          Media[]
+  tags           Tag[]
+  notifications  Notification[]
+  activityLogs   ActivityLog[]
+  settings       WorkspaceSettings?
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          String        @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        WorkspaceRole @default(EDITOR)
+  invitedAt   DateTime      @default(now())
+  joinedAt    DateTime?
+  createdAt   DateTime      @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@map("workspace_members")
+}
+
+model WorkspaceSettings {
+  id               String   @id @default(cuid())
+  workspaceId      String   @unique
+  defaultTimezone  String   @default("UTC")
+  weekStartsOnMonday Boolean @default(true)
+  brandColor       String?
+  aiDefaultTone    String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("workspace_settings")
+}
+
+// ---------------------------------------------------------------------------
+// Social accounts & OAuth
+// ---------------------------------------------------------------------------
+
+model SocialAccount {
+  id                 String              @id @default(cuid())
+  workspaceId        String
+  platform           SocialPlatform
+  externalAccountId  String
+  username           String
+  displayName        String?
+  avatarUrl          String?
+  status             SocialAccountStatus @default(CONNECTED)
+  connectedById      String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connectedBy User?        @relation("SocialAccountConnector", fields: [connectedById], references: [id], onDelete: SetNull)
+  oauthToken  OAuthToken?
+  postTargets PostTarget[]
+
+  @@unique([workspaceId, platform, externalAccountId])
+  @@index([workspaceId])
+  @@map("social_accounts")
+}
+
+// Tokens are stored encrypted at rest (encryption handled at the service layer).
+model OAuthToken {
+  id                    String    @id @default(cuid())
+  socialAccountId       String    @unique
+  accessTokenEncrypted  String
+  refreshTokenEncrypted String?
+  scope                 String?
+  expiresAt             DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  socialAccount SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+
+  @@map("oauth_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Media library
+// ---------------------------------------------------------------------------
+
+model Media {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  uploadedById    String?
+  type            MediaType
+  url             String
+  thumbnailUrl    String?
+  altText         String?
+  fileName        String
+  mimeType        String
+  sizeBytes       Int
+  width           Int?
+  height          Int?
+  durationSeconds Int?
+  folder          String?
+  isFavorite      Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workspace    Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  uploadedBy   User?       @relation("MediaUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  postMedia    PostMedia[]
+  tags         MediaTag[]
+
+  @@index([workspaceId, folder])
+  @@map("media")
+}
+
+model Tag {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  color       String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  posts     PostTag[]
+  media     MediaTag[]
+
+  @@unique([workspaceId, name])
+  @@map("tags")
+}
+
+model MediaTag {
+  mediaId String
+  tagId   String
+
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  tag   Tag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([mediaId, tagId])
+  @@map("media_tags")
+}
+
+// ---------------------------------------------------------------------------
+// Posts, targets, scheduling
+// ---------------------------------------------------------------------------
+
+model Post {
+  id           String     @id @default(cuid())
+  workspaceId  String
+  authorId     String
+  type         PostType   @default(POST)
+  status       PostStatus @default(DRAFT)
+  caption      String?
+  altText      String?
+  location     String?
+  firstComment String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  publishedAt  DateTime?
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  author    User         @relation("PostAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  media     PostMedia[]
+  targets   PostTarget[]
+  tags      PostTag[]
+  schedule  Schedule?
+  logs      ActivityLog[]
+
+  @@index([workspaceId, status])
+  @@map("posts")
+}
+
+model PostMedia {
+  postId   String
+  mediaId  String
+  position Int    @default(0)
+
+  post  Post  @relation(fields: [postId], references: [id], onDelete: Cascade)
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@id([postId, mediaId])
+  @@map("post_media")
+}
+
+model PostTag {
+  postId String
+  tagId  String
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@map("post_tags")
+}
+
+// One row per destination social account for a given post — enables
+// multi-account / multi-platform publishing with independent status.
+model PostTarget {
+  id              String            @id @default(cuid())
+  postId          String
+  socialAccountId String
+  captionOverride String?
+  status          PostTargetStatus  @default(PENDING)
+  externalPostId  String?
+  publishedAt     DateTime?
+  errorMessage    String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  post          Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  socialAccount SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, socialAccountId])
+  @@map("post_targets")
+}
+
+model Schedule {
+  id                  String               @id @default(cuid())
+  postId              String               @unique
+  scheduledAt         DateTime
+  timezone            String
+  isRecurring         Boolean              @default(false)
+  recurrenceFrequency RecurrenceFrequency  @default(NONE)
+  recurrenceRule      String?
+  recurrenceEndsAt    DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([scheduledAt])
+  @@map("schedules")
+}
+
+// ---------------------------------------------------------------------------
+// Notifications & audit log
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id            String           @id @default(cuid())
+  userId        String
+  workspaceId   String?
+  type          NotificationType
+  title         String
+  message       String
+  isRead        Boolean          @default(false)
+  relatedPostId String?
+  createdAt     DateTime         @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model ActivityLog {
+  id          String         @id @default(cuid())
+  workspaceId String
+  actorId     String?
+  action      ActivityAction
+  entityType  String
+  entityId    String
+  postId      String?
+  metadata    Json?
+  createdAt   DateTime       @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor     User?     @relation("ActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+  post      Post?     @relation(fields: [postId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@map("activity_logs")
+}

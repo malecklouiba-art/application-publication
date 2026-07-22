@@ -1,0 +1,121 @@
+import { Injectable } from '@nestjs/common';
+import type { Post, PostStatus, PostType } from '@app/database';
+import { PrismaService } from '../prisma/prisma.service';
+import type { CreatePostDto } from './dto/create-post.dto';
+import type { UpdatePostDto } from './dto/update-post.dto';
+
+const POST_INCLUDE = {
+  media: { include: { media: true }, orderBy: { position: 'asc' as const } },
+  targets: { include: { socialAccount: true } },
+  schedule: true,
+  tags: { include: { tag: true } },
+};
+
+@Injectable()
+export class PostsRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  create(authorId: string, dto: CreatePostDto): Promise<Post> {
+    const status: PostStatus = dto.scheduledAt ? 'SCHEDULED' : 'DRAFT';
+
+    return this.prisma.client.post.create({
+      data: {
+        workspaceId: dto.workspaceId,
+        authorId,
+        type: dto.type,
+        status,
+        caption: dto.caption,
+        altText: dto.altText,
+        location: dto.location,
+        firstComment: dto.firstComment,
+        media: {
+          create: dto.mediaIds.map((mediaId, position) => ({ mediaId, position })),
+        },
+        targets: {
+          create: dto.socialAccountIds.map((socialAccountId) => ({ socialAccountId })),
+        },
+        schedule: dto.scheduledAt
+          ? {
+              create: {
+                scheduledAt: new Date(dto.scheduledAt),
+                timezone: dto.timezone ?? 'UTC',
+                isRecurring: dto.isRecurring ?? false,
+                recurrenceFrequency: dto.recurrenceFrequency ?? 'NONE',
+                recurrenceRule: dto.recurrenceRule,
+              },
+            }
+          : undefined,
+      },
+      include: POST_INCLUDE,
+    });
+  }
+
+  findByIdInWorkspace(id: string, workspaceId: string) {
+    return this.prisma.client.post.findFirst({
+      where: { id, workspaceId },
+      include: POST_INCLUDE,
+    });
+  }
+
+  list(workspaceId: string, filters: { status?: PostStatus; type?: PostType }) {
+    return this.prisma.client.post.findMany({
+      where: { workspaceId, status: filters.status, type: filters.type },
+      include: POST_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async update(id: string, dto: UpdatePostDto): Promise<Post> {
+    return this.prisma.client.$transaction(async (tx) => {
+      if (dto.mediaIds) {
+        await tx.postMedia.deleteMany({ where: { postId: id } });
+      }
+      if (dto.socialAccountIds) {
+        await tx.postTarget.deleteMany({ where: { postId: id } });
+      }
+
+      return tx.post.update({
+        where: { id },
+        data: {
+          caption: dto.caption,
+          altText: dto.altText,
+          location: dto.location,
+          firstComment: dto.firstComment,
+          type: dto.type,
+          status: dto.scheduledAt ? 'SCHEDULED' : undefined,
+          media: dto.mediaIds
+            ? { create: dto.mediaIds.map((mediaId, position) => ({ mediaId, position })) }
+            : undefined,
+          targets: dto.socialAccountIds
+            ? { create: dto.socialAccountIds.map((socialAccountId) => ({ socialAccountId })) }
+            : undefined,
+          schedule: dto.scheduledAt
+            ? {
+                upsert: {
+                  create: {
+                    scheduledAt: new Date(dto.scheduledAt),
+                    timezone: dto.timezone ?? 'UTC',
+                    isRecurring: dto.isRecurring ?? false,
+                    recurrenceFrequency: dto.recurrenceFrequency ?? 'NONE',
+                    recurrenceRule: dto.recurrenceRule,
+                  },
+                  update: {
+                    scheduledAt: new Date(dto.scheduledAt),
+                    timezone: dto.timezone ?? 'UTC',
+                    isRecurring: dto.isRecurring ?? false,
+                    recurrenceFrequency: dto.recurrenceFrequency ?? 'NONE',
+                    recurrenceRule: dto.recurrenceRule,
+                  },
+                },
+              }
+            : undefined,
+        },
+        include: POST_INCLUDE,
+      });
+    });
+  }
+
+  delete(id: string): Promise<Post> {
+    return this.prisma.client.post.delete({ where: { id } });
+  }
+}

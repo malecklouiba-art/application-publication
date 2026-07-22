@@ -1,0 +1,31 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import configuration from './config/configuration';
+import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { PrismaModule } from './modules/prisma/prisma.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { UsersModule } from './modules/users/users.module';
+import { WorkspacesModule } from './modules/workspaces/workspaces.module';
+import { SocialAccountsModule } from './modules/social-accounts/social-accounts.module';
+import { PostsModule } from './modules/posts/posts.module';
+import { MediaModule } from './modules/media/media.module';
+import { SchedulesModule } from './modules/schedules/schedules.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
+    PrismaModule,
+    AuthModule,
+    UsersModule,
+    WorkspacesModule,
+    SocialAccountsModule,
+    PostsModule,
+    MediaModule,
+    SchedulesModule,
+    NotificationsModule,
+  ],
+  providers: [{ provide: APP_INTERCEPTOR, useClass: LoggingInterceptor }],
+})
+export class AppModule {}
