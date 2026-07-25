@@ -1,6 +1,8 @@
 'use client';
 
 import * as React from 'react';
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
@@ -16,24 +18,35 @@ import { AccountSelector } from '@/features/composer/account-selector';
 import { MediaUploader } from '@/features/composer/media-uploader';
 import { AiActionsMenu } from '@/features/composer/ai-actions-menu';
 import { SchedulePicker } from '@/features/composer/schedule-picker';
-import { useCreatePost } from '@/features/composer/use-composer';
+import { useCreatePost, useLoadPostForEditing, useUpdatePost } from '@/features/composer/use-composer';
 import { ApiError } from '@/lib/api-client';
 
 const CAPTION_LIMIT = 2200;
 
 export default function ComposerPage() {
+  return (
+    <Suspense fallback={null}>
+      <ComposerPageContent />
+    </Suspense>
+  );
+}
+
+function ComposerPageContent() {
+  const postId = useSearchParams().get('postId');
   const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
   const { data: accounts = [] } = useSocialAccounts(workspaceId);
+  const { isLoading: isLoadingPost } = useLoadPostForEditing(workspaceId, postId);
 
   const draft = useComposerDraftStore();
   const createPost = useCreatePost();
+  const updatePost = useUpdatePost(workspaceId, postId ?? '');
+  const save = postId ? updatePost : createPost;
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!workspaceId || draft.socialAccountIds.length === 0) return;
 
-    createPost.mutate({
-      workspaceId,
+    const payload = {
       type: draft.type,
       caption: draft.caption || undefined,
       altText: draft.altText || undefined,
@@ -43,16 +56,31 @@ export default function ComposerPage() {
       socialAccountIds: draft.socialAccountIds,
       scheduledAt: draft.scheduledAt ?? undefined,
       timezone: draft.scheduledAt ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined,
-    });
+    };
+
+    if (postId) {
+      updatePost.mutate(payload);
+    } else {
+      createPost.mutate({ workspaceId, ...payload });
+    }
   }
 
-  const canSubmit =
-    Boolean(workspaceId) && draft.socialAccountIds.length > 0 && !createPost.isPending;
+  const canSubmit = Boolean(workspaceId) && draft.socialAccountIds.length > 0 && !save.isPending;
+
+  if (isLoadingPost) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="text-muted-foreground h-5 w-5 animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-6 py-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">Studio de création</h1>
+        <h1 className="text-xl font-semibold tracking-tight">
+          {postId ? 'Modifier la publication' : 'Studio de création'}
+        </h1>
         <p className="text-muted-foreground text-sm">
           Le rendu à droite se met à jour en temps réel pendant que vous écrivez.
         </p>
@@ -135,17 +163,19 @@ export default function ComposerPage() {
           </CardContent>
         </Card>
 
-        {createPost.isError && (
+        {save.isError && (
           <p className="text-destructive text-sm">
-            {createPost.error instanceof ApiError
-              ? createPost.error.message
-              : 'Une erreur est survenue.'}
+            {save.error instanceof ApiError ? save.error.message : 'Une erreur est survenue.'}
           </p>
         )}
 
         <Button type="submit" disabled={!canSubmit}>
-          {createPost.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-          {draft.scheduledAt ? 'Programmer la publication' : 'Enregistrer le brouillon'}
+          {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+          {postId
+            ? 'Enregistrer les modifications'
+            : draft.scheduledAt
+              ? 'Programmer la publication'
+              : 'Enregistrer le brouillon'}
         </Button>
       </form>
     </div>

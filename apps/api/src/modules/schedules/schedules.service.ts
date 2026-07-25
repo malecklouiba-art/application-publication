@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { SchedulesRepository } from './schedules.repository';
 import { WorkspacesRepository } from '../workspaces/workspaces.repository';
+import { PublishQueueService } from '../publish/publish-queue.service';
 import type { ListSchedulesQueryDto } from './dto/list-schedules-query.dto';
 import type { RescheduleDto } from './dto/reschedule.dto';
 
@@ -9,6 +10,7 @@ export class SchedulesService {
   constructor(
     private readonly schedulesRepository: SchedulesRepository,
     private readonly workspacesRepository: WorkspacesRepository,
+    private readonly publishQueue: PublishQueueService,
   ) {}
 
   async list(userId: string, query: ListSchedulesQueryDto) {
@@ -27,7 +29,13 @@ export class SchedulesService {
     if (!schedule) {
       throw new NotFoundException('Schedule not found for this post');
     }
-    return this.schedulesRepository.reschedule(postId, new Date(dto.scheduledAt), dto.timezone);
+    const updated = await this.schedulesRepository.reschedule(
+      postId,
+      new Date(dto.scheduledAt),
+      dto.timezone,
+    );
+    await this.publishQueue.schedule(postId, updated.scheduledAt);
+    return updated;
   }
 
   private async assertWorkspaceAccess(workspaceId: string, userId: string): Promise<void> {

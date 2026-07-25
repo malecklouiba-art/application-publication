@@ -1,5 +1,5 @@
-import { IsEnum, IsOptional, IsString } from 'class-validator';
-import { PostStatus, PostType } from '@app/database';
+import { IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
+import { PostStatus, PostType, SocialPlatform } from '@app/database';
 
 export class ListPostsQueryDto {
   @IsString()
@@ -12,4 +12,16 @@ export class ListPostsQueryDto {
   @IsOptional()
   @IsEnum(PostType)
   type?: PostType;
+
+  @IsOptional()
+  @IsEnum(SocialPlatform)
+  platform?: SocialPlatform;
+
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
 }

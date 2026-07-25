@@ -203,6 +203,24 @@ export interface CreatePostInput {
   timezone?: string;
 }
 
+// Mirrors GET /api/schedules — a Schedule row with its Post (and that post's
+// media/targets) nested, as consumed by the calendar.
+export interface CalendarScheduleDto {
+  id: string;
+  postId: string;
+  scheduledAt: string;
+  timezone: string;
+  isRecurring: boolean;
+  post: {
+    id: string;
+    type: PostType;
+    status: PostStatus;
+    caption: string | null;
+    media: PostMediaDto[];
+    targets: PostTargetDto[];
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Notifications
 // ---------------------------------------------------------------------------

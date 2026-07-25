@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_INTERCEPTOR } from '@nestjs/core';
+import { BullModule } from '@nestjs/bullmq';
 import configuration from './config/configuration';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { PrismaModule } from './modules/prisma/prisma.module';
@@ -13,10 +14,17 @@ import { MediaModule } from './modules/media/media.module';
 import { SchedulesModule } from './modules/schedules/schedules.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { AiModule } from './modules/ai/ai.module';
+import { PublishModule } from './modules/publish/publish.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        connection: { url: config.get<string>('redisUrl') },
+      }),
+    }),
     PrismaModule,
     AuthModule,
     UsersModule,
@@ -27,6 +35,7 @@ import { AiModule } from './modules/ai/ai.module';
     SchedulesModule,
     NotificationsModule,
     AiModule,
+    PublishModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: LoggingInterceptor }],
 })

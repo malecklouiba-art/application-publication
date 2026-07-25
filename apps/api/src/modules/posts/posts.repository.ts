@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Post, PostStatus, PostType } from '@app/database';
+import type { Post, PostStatus, PostType, SocialPlatform } from '@app/database';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreatePostDto } from './dto/create-post.dto';
 import type { UpdatePostDto } from './dto/update-post.dto';
@@ -10,6 +10,14 @@ const POST_INCLUDE = {
   schedule: true,
   tags: { include: { tag: true } },
 };
+
+export interface ListPostsFilters {
+  status?: PostStatus;
+  type?: PostType;
+  platform?: SocialPlatform;
+  from?: Date;
+  to?: Date;
+}
 
 @Injectable()
 export class PostsRepository {
@@ -57,9 +65,20 @@ export class PostsRepository {
     });
   }
 
-  list(workspaceId: string, filters: { status?: PostStatus; type?: PostType }) {
+  list(workspaceId: string, filters: ListPostsFilters) {
     return this.prisma.client.post.findMany({
-      where: { workspaceId, status: filters.status, type: filters.type },
+      where: {
+        workspaceId,
+        status: filters.status,
+        type: filters.type,
+        targets: filters.platform
+          ? { some: { socialAccount: { platform: filters.platform } } }
+          : undefined,
+        schedule:
+          filters.from || filters.to
+            ? { scheduledAt: { gte: filters.from, lte: filters.to } }
+            : undefined,
+      },
       include: POST_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });

@@ -1,13 +1,29 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-import { listPosts } from '@/lib/api/posts';
-import type { PostStatus } from '@app/types';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { deletePost, getPost, listPosts, type ListPostsFilters } from '@/lib/api/posts';
 
-export function usePosts(workspaceId: string | null, status?: PostStatus) {
+export function usePosts(workspaceId: string | null, filters: ListPostsFilters = {}) {
   return useQuery({
-    queryKey: ['workspaces', workspaceId, 'posts', status ?? 'all'],
-    queryFn: () => listPosts(workspaceId as string, status),
+    queryKey: ['workspaces', workspaceId, 'posts', filters],
+    queryFn: () => listPosts(workspaceId as string, filters),
     enabled: Boolean(workspaceId),
+  });
+}
+
+export function usePost(workspaceId: string | null, postId: string | null) {
+  return useQuery({
+    queryKey: ['workspaces', workspaceId, 'posts', postId],
+    queryFn: () => getPost(workspaceId as string, postId as string),
+    enabled: Boolean(workspaceId) && Boolean(postId),
+  });
+}
+
+export function useDeletePost(workspaceId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (postId: string) => deletePost(workspaceId as string, postId),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ['workspaces', workspaceId, 'posts'] }),
   });
 }

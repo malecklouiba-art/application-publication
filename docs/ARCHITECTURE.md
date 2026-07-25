@@ -60,7 +60,7 @@ Points clés :
 | 2 (fait) | Auth frontend (login/register), gestion des workspaces et membres, dashboard branché sur l'API réelle   |
 | 3 (fait) | OAuth réel Instagram / Facebook / Snapchat, connexion multi-comptes                                     |
 | 4 (fait) | Studio de création (upload média, éditeur, IA Gemini) relié en temps réel au panneau de prévisualisation |
-| 5        | Calendrier drag-and-drop, file d'attente (publication effective via BullMQ), historique                 |
+| 5 (fait) | Calendrier drag-and-drop, file d'attente (publication effective via BullMQ), historique                 |
 | 6        | Médiathèque avancée (S3, compression, dossiers/tags/favoris — l'upload de base existe depuis la Phase 4) |
 | 7        | Automatisations (récurrence avancée, duplication de campagnes)                                          |
 | 8        | Durcissement sécurité, tests e2e, observabilité, performance                                            |
@@ -120,6 +120,45 @@ d'autorisation Meta/Snapchat (validé dans ce bac à sable), mais l'échange de 
 - **Publication "immédiate"** volontairement absente : sans moteur de file
   d'attente (BullMQ, prévu Phase 5), il n'y a rien de réel à déclencher. Le studio
   n'propose que Brouillon / Programmer, pas de faux bouton "Publier maintenant".
+
+## Phase 5 — Publication réelle, calendrier, file d'attente, historique
+
+- **File de publication (BullMQ)** : `PublishQueueService` planifie un job délayé
+  par post (`jobId = postId`, idempotent — reprogrammer ou annuler retire l'ancien
+  job avant d'en poser un nouveau). `PublishProcessor` (`WorkerHost`) déclenche la
+  publication à l'heure prévue : chaque `PostTarget` PENDING est publié via
+  `PublisherRegistry`, qui route vers le bon provider par plateforme.
+- **Publication Meta réelle** : `MetaPublisher` appelle la Graph API v21.0 — pour
+  Instagram, création d'un conteneur média (`/media`) puis publication
+  (`/media_publish`) ; pour Facebook, `/photos` (média) ou `/feed` (texte seul).
+  Chaque échec Graph API remonte le message d'erreur exact du fournisseur.
+- **Snapchat non publié** : `SnapchatPublisher` échoue explicitement (pas de
+  simulation) — Snapchat n'expose pas d'API de publication organique généralement
+  disponible ; la connexion OAuth (Phase 3) reste utilisable pour le jour où un
+  accès partenaire Snap serait obtenu.
+- **Statut post + notification** : après tentative, `Post.status` passe à
+  PUBLISHED (tout a réussi), FAILED (tout a échoué) ou reste PUBLISHED avec des
+  cibles individuellement en erreur (succès partiel) ; une `Notification`
+  (POST_PUBLISHED / POST_FAILED) est créée dans tous les cas.
+- **Calendrier** (`/calendar`) : vues jour / semaine / mois (grille 6 semaines
+  toujours alignée sur lundi), chips de publication glissables (`@dnd-kit/core`)
+  — glisser une chip sur un autre jour appelle `PATCH /api/schedules/:postId`
+  (conserve l'heure, change la date), double-clic ouvre le Studio de création en
+  mode édition (`/composer?postId=...`).
+- **File d'attente** (`/queue`) : posts groupés par statut (En cours / En attente /
+  Erreur / Publié / Annulé), message d'erreur affiché directement sous la ligne
+  pour les échecs.
+- **Historique** (`/history`) : liste filtrable par réseau, statut, format et
+  plage de dates — filtres appliqués côté API (`GET /api/posts` étendu avec
+  `platform`, `from`, `to` en plus de `status`/`type` existants).
+- **Édition d'un post existant** : le Studio de création détecte `?postId=` dans
+  l'URL, charge le post via `usePost`, bascule le formulaire en mode PATCH au lieu
+  de POST, et redirige vers `/calendar` après sauvegarde.
+- Validé de bout en bout dans ce bac à sable avec Postgres + Redis natifs : création
+  de posts programmés via l'API, glisser-déposer d'une chip persistant en base
+  (vérifié par requête SQL directe), tentative de publication réelle échouant
+  proprement (compte de test sans token OAuth) et remontant l'erreur jusqu'à
+  l'interface (file d'attente et historique).
 
 ### Note technique : pourquoi `packages/types` est un fichier unique
 

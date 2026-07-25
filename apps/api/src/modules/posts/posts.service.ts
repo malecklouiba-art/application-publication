@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PostsRepository } from './posts.repository';
 import { WorkspacesRepository } from '../workspaces/workspaces.repository';
+import { PublishQueueService } from '../publish/publish-queue.service';
 import type { CreatePostDto } from './dto/create-post.dto';
 import type { UpdatePostDto } from './dto/update-post.dto';
 import type { ListPostsQueryDto } from './dto/list-posts-query.dto';
@@ -10,11 +11,16 @@ export class PostsService {
   constructor(
     private readonly postsRepository: PostsRepository,
     private readonly workspacesRepository: WorkspacesRepository,
+    private readonly publishQueue: PublishQueueService,
   ) {}
 
   async create(authorId: string, dto: CreatePostDto) {
     await this.assertWorkspaceAccess(dto.workspaceId, authorId);
-    return this.postsRepository.create(authorId, dto);
+    const post = await this.postsRepository.create(authorId, dto);
+    if (dto.scheduledAt) {
+      await this.publishQueue.schedule(post.id, new Date(dto.scheduledAt));
+    }
+    return post;
   }
 
   async list(userId: string, query: ListPostsQueryDto) {
@@ -22,6 +28,9 @@ export class PostsService {
     return this.postsRepository.list(query.workspaceId, {
       status: query.status,
       type: query.type,
+      platform: query.platform,
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
     });
   }
 
@@ -36,11 +45,16 @@ export class PostsService {
 
   async update(id: string, workspaceId: string, userId: string, dto: UpdatePostDto) {
     await this.getOne(id, workspaceId, userId);
-    return this.postsRepository.update(id, dto);
+    const post = await this.postsRepository.update(id, dto);
+    if (dto.scheduledAt) {
+      await this.publishQueue.schedule(post.id, new Date(dto.scheduledAt));
+    }
+    return post;
   }
 
   async delete(id: string, workspaceId: string, userId: string) {
     await this.getOne(id, workspaceId, userId);
+    await this.publishQueue.cancel(id);
     return this.postsRepository.delete(id);
   }
 

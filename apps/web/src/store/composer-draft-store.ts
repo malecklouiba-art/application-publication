@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import type { MediaAssetDto, PostType } from '@app/types';
+import type { MediaAssetDto, PostDto, PostType } from '@app/types';
 
 interface ComposerDraftState {
+  editingPostId: string | null;
   type: PostType;
   caption: string;
   altText: string;
@@ -20,10 +21,12 @@ interface ComposerDraftState {
   removeMedia: (mediaId: string) => void;
   toggleAccount: (accountId: string) => void;
   setScheduledAt: (scheduledAt: string | null) => void;
+  loadFromPost: (post: PostDto) => void;
   reset: () => void;
 }
 
 const initialState = {
+  editingPostId: null as string | null,
   type: 'POST' as PostType,
   caption: '',
   altText: '',
@@ -54,5 +57,17 @@ export const useComposerDraftStore = create<ComposerDraftState>((set) => ({
         : [...state.socialAccountIds, accountId],
     })),
   setScheduledAt: (scheduledAt) => set({ scheduledAt }),
+  loadFromPost: (post) =>
+    set({
+      editingPostId: post.id,
+      type: post.type,
+      caption: post.caption ?? '',
+      altText: post.altText ?? '',
+      location: post.location ?? '',
+      firstComment: post.firstComment ?? '',
+      media: post.media.map((item) => item.media),
+      socialAccountIds: post.targets.map((target) => target.socialAccountId),
+      scheduledAt: post.schedule?.scheduledAt ?? null,
+    }),
   reset: () => set(initialState),
 }));
