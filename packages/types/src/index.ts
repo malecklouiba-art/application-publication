@@ -136,15 +136,29 @@ export const POST_STATUSES = [
 
 export type PostStatus = (typeof POST_STATUSES)[number];
 
+export interface TagDto {
+  id: string;
+  workspaceId: string;
+  name: string;
+  color?: string | null;
+}
+
 export interface MediaAssetDto {
   id: string;
   type: 'IMAGE' | 'VIDEO';
   url: string;
   thumbnailUrl?: string | null;
   altText?: string | null;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
   width?: number | null;
   height?: number | null;
   durationSeconds?: number | null;
+  folder?: string | null;
+  isFavorite: boolean;
+  tags: TagDto[];
+  createdAt: string;
 }
 
 export interface PostMediaDto {

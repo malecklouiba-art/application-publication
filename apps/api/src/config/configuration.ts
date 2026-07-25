@@ -28,6 +28,13 @@ export interface AppConfig {
       redirectUri: string;
     };
   };
+  s3: {
+    endpoint?: string;
+    region: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+  };
 }
 
 export default (): AppConfig => ({
@@ -62,5 +69,12 @@ export default (): AppConfig => ({
         process.env.SNAPCHAT_REDIRECT_URI ??
         'http://localhost:3001/api/social-accounts/callback/snapchat',
     },
+  },
+  s3: {
+    endpoint: process.env.S3_ENDPOINT || undefined,
+    region: process.env.S3_REGION ?? 'auto',
+    bucket: process.env.S3_BUCKET ?? 'social-scheduler-media',
+    accessKeyId: process.env.S3_ACCESS_KEY_ID ?? '',
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? '',
   },
 });

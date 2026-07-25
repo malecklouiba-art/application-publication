@@ -61,7 +61,7 @@ Points clés :
 | 3 (fait) | OAuth réel Instagram / Facebook / Snapchat, connexion multi-comptes                                     |
 | 4 (fait) | Studio de création (upload média, éditeur, IA Gemini) relié en temps réel au panneau de prévisualisation |
 | 5 (fait) | Calendrier drag-and-drop, file d'attente (publication effective via BullMQ), historique                 |
-| 6        | Médiathèque avancée (S3, compression, dossiers/tags/favoris — l'upload de base existe depuis la Phase 4) |
+| 6 (fait) | Médiathèque avancée (S3, compression, dossiers/tags/favoris — l'upload de base existe depuis la Phase 4) |
 | 7        | Automatisations (récurrence avancée, duplication de campagnes)                                          |
 | 8        | Durcissement sécurité, tests e2e, observabilité, performance                                            |
 
@@ -159,6 +159,47 @@ d'autorisation Meta/Snapchat (validé dans ce bac à sable), mais l'échange de 
   (vérifié par requête SQL directe), tentative de publication réelle échouant
   proprement (compte de test sans token OAuth) et remontant l'erreur jusqu'à
   l'interface (file d'attente et historique).
+
+## Phase 6 — Médiathèque avancée
+
+Le schéma Prisma (Phase 1) prévoyait déjà `Media.folder`/`isFavorite` et les
+tables `Tag`/`MediaTag` — cette phase les branche entièrement, sans migration.
+
+- **Tags** : nouveau `TagsModule` (CRUD réel — `GET/POST /api/tags`,
+  `DELETE /api/tags/:id`), assignables sur un média via
+  `PATCH /api/media/:id` (`tagIds`). `MediaRepository` aplatit la table de
+  jointure Prisma (`{ mediaId, tagId, tag }[]`) en `Tag[]` avant de renvoyer
+  la réponse, pour correspondre à `MediaAssetDto.tags` côté frontend.
+- **Compression image** : `ImageProcessorService` (sharp) réduit toute image
+  dépassant 2048px sur son plus grand côté et la ré-encode (JPEG qualité 82 ;
+  PNG conservé en PNG pour les visuels avec transparence), plus une
+  miniature WebP 480px pour la grille. Validé en conditions réelles dans ce
+  bac à sable : une image de test 3000×2000/8,4 Mo devient 2048×1365/1,4 Mo
+  avec sa miniature, cohérent avec le ratio d'origine.
+- **Vidéo non compressée** : pas d'équivalent à sharp sans `ffmpeg`, que le
+  proxy de ce bac à sable bloque au téléchargement (même limitation que
+  Docker Hub). Les vidéos sont stockées telles quelles — documenté plutôt
+  que simulé, comme la publication Snapchat en Phase 5.
+- **Stockage S3** : `S3MediaStorageDriver` (`@aws-sdk/client-s3`) respecte la
+  même interface `MediaStorageDriver` que le driver disque local. Sélectionné
+  automatiquement dès que `S3_ACCESS_KEY_ID` est renseigné (voir
+  `media.module.ts`) ; sans cela, le disque local reste le comportement par
+  défaut inchangé depuis la Phase 4. Le téléchargement d'un serveur
+  S3-compatible local (MinIO) est lui aussi bloqué par le proxy de ce bac à
+  sable — ce driver est donc validé par tests unitaires (SDK AWS mocké,
+  `s3-media-storage.driver.spec.ts`) plutôt qu'en intégration réelle contre
+  un vrai bucket, à confirmer avec de vrais identifiants S3/R2/AWS.
+- **Médiathèque** (`/media`) : dossiers (barre latérale, alimentée par
+  `GET /api/media/folders`), recherche (nom de fichier / texte alternatif),
+  filtre par favoris et par tag, favori en un clic depuis la grille, panneau
+  de détail (texte alternatif, dossier, tags, suppression) dans une
+  nouvelle brique `components/ui/dialog.tsx` (Radix Dialog, déjà une
+  dépendance depuis la Phase 1 mais jamais encore montée en composant).
+- Validé de bout en bout dans ce bac à sable avec Postgres + Redis natifs :
+  upload d'une image surdimensionnée → compression + miniature réelles →
+  édition texte alternatif/dossier → favori → création et assignation d'un
+  tag → filtres dossier/tag/recherche/favoris → suppression, chaque étape
+  vérifiée par capture d'écran et requête SQL directe.
 
 ### Note technique : pourquoi `packages/types` est un fichier unique
 

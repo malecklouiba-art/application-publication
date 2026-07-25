@@ -15,6 +15,7 @@ import { SchedulesModule } from './modules/schedules/schedules.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { AiModule } from './modules/ai/ai.module';
 import { PublishModule } from './modules/publish/publish.module';
+import { TagsModule } from './modules/tags/tags.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { PublishModule } from './modules/publish/publish.module';
     NotificationsModule,
     AiModule,
     PublishModule,
+    TagsModule,
   ],
   providers: [{ provide: APP_INTERCEPTOR, useClass: LoggingInterceptor }],
 })

@@ -37,9 +37,22 @@ export class MediaController {
   list(
     @Query('workspaceId') workspaceId: string,
     @Query('folder') folder: string | undefined,
+    @Query('search') search: string | undefined,
+    @Query('favorite') favorite: string | undefined,
+    @Query('tagId') tagId: string | undefined,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.mediaService.list(workspaceId, user.id, folder);
+    return this.mediaService.list(workspaceId, user.id, {
+      folder,
+      search,
+      tagId,
+      favorite: favorite === 'true',
+    });
+  }
+
+  @Get('folders')
+  listFolders(@Query('workspaceId') workspaceId: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.mediaService.listFolders(workspaceId, user.id);
   }
 
   @Patch(':id')

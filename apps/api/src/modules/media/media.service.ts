@@ -1,27 +1,34 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { Media, MediaType } from '@app/database';
-import { MediaRepository } from './media.repository';
+import type { MediaType } from '@app/database';
+import { MediaRepository, type ListMediaFilters, type MediaWithTags } from './media.repository';
 import { WorkspacesRepository } from '../workspaces/workspaces.repository';
+import { TagsRepository } from '../tags/tags.repository';
+import { ImageProcessorService } from './processing/image-processor.service';
 import type { UpdateMediaDto } from './dto/update-media.dto';
 import type { UploadMediaDto } from './dto/upload-media.dto';
 import { MEDIA_STORAGE_DRIVER, type MediaStorageDriver } from './storage/media-storage.interface';
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
-// NOTE (roadmap): S3-compatible storage, video/image compression and the
-// full library UX (folders/tags/favorites browsing) ship in Phase 6. This
-// module already stores and serves real files (local disk) so the Composer
-// (Phase 4) has something real to attach — swapping in an S3
-// MediaStorageDriver later doesn't change this service.
+// NOTE: video compression has no equivalent to sharp available in this
+// environment (would require ffmpeg, which the sandbox's proxy blocks
+// downloading — see docs/ARCHITECTURE.md). Videos are stored as uploaded;
+// only images go through ImageProcessorService.
 @Injectable()
 export class MediaService {
   constructor(
     private readonly mediaRepository: MediaRepository,
     private readonly workspacesRepository: WorkspacesRepository,
+    private readonly tagsRepository: TagsRepository,
+    private readonly imageProcessor: ImageProcessorService,
     @Inject(MEDIA_STORAGE_DRIVER) private readonly storage: MediaStorageDriver,
   ) {}
 
-  async upload(file: Express.Multer.File, userId: string, dto: UploadMediaDto): Promise<Media> {
+  async upload(
+    file: Express.Multer.File,
+    userId: string,
+    dto: UploadMediaDto,
+  ): Promise<MediaWithTags> {
     await this.assertWorkspaceAccess(dto.workspaceId, userId);
 
     const type = resolveMediaType(file.mimetype);
@@ -30,6 +37,29 @@ export class MediaService {
     }
     if (file.size > MAX_UPLOAD_BYTES) {
       throw new BadRequestException('File exceeds the 25MB upload limit');
+    }
+
+    if (type === 'IMAGE') {
+      const processed = await this.imageProcessor.process(file.buffer, file.mimetype);
+      const [stored, thumbnail] = await Promise.all([
+        this.storage.save(processed.buffer, file.originalname, processed.mimeType),
+        this.storage.save(processed.thumbnailBuffer, `thumb-${file.originalname}`, 'image/webp'),
+      ]);
+
+      return this.mediaRepository.create({
+        workspaceId: dto.workspaceId,
+        uploadedById: userId,
+        type,
+        url: stored.url,
+        thumbnailUrl: thumbnail.url,
+        fileName: file.originalname,
+        mimeType: processed.mimeType,
+        sizeBytes: processed.buffer.length,
+        width: processed.width,
+        height: processed.height,
+        altText: dto.altText,
+        folder: dto.folder,
+      });
     }
 
     const stored = await this.storage.save(file.buffer, file.originalname, file.mimetype);
@@ -47,9 +77,14 @@ export class MediaService {
     });
   }
 
-  async list(workspaceId: string, userId: string, folder?: string) {
+  async list(workspaceId: string, userId: string, filters: ListMediaFilters) {
     await this.assertWorkspaceAccess(workspaceId, userId);
-    return this.mediaRepository.list(workspaceId, folder);
+    return this.mediaRepository.list(workspaceId, filters);
+  }
+
+  async listFolders(workspaceId: string, userId: string) {
+    await this.assertWorkspaceAccess(workspaceId, userId);
+    return this.mediaRepository.listFolders(workspaceId);
   }
 
   async update(id: string, workspaceId: string, userId: string, dto: UpdateMediaDto) {
@@ -58,6 +93,14 @@ export class MediaService {
     if (!media) {
       throw new NotFoundException('Media not found');
     }
+
+    if (dto.tagIds && dto.tagIds.length > 0) {
+      const matchingCount = await this.tagsRepository.countInWorkspace(dto.tagIds, workspaceId);
+      if (matchingCount !== dto.tagIds.length) {
+        throw new BadRequestException('One or more tags do not belong to this workspace');
+      }
+    }
+
     return this.mediaRepository.update(id, dto);
   }
 
