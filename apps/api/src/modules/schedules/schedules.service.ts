@@ -25,7 +25,7 @@ export class SchedulesService {
   // Backs the calendar's drag-and-drop rescheduling.
   async reschedule(postId: string, workspaceId: string, userId: string, dto: RescheduleDto) {
     await this.assertWorkspaceAccess(workspaceId, userId);
-    const schedule = await this.schedulesRepository.findByPostId(postId);
+    const schedule = await this.schedulesRepository.findByPostId(postId, workspaceId);
     if (!schedule) {
       throw new NotFoundException('Schedule not found for this post');
     }

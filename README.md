@@ -35,6 +35,7 @@ pnpm dev
 | `pnpm build`       | Build de production de tous les packages            |
 | `pnpm lint`        | Lint de tout le monorepo                            |
 | `pnpm test`        | Tests unitaires                                     |
+| `pnpm --filter @app/api test:e2e` | Tests e2e de l'API (nécessite Postgres + Redis démarrés) |
 | `pnpm db:generate` | Génère le client Prisma                             |
 | `pnpm db:migrate`  | Applique les migrations en développement            |
 | `pnpm db:studio`   | Ouvre Prisma Studio                                 |

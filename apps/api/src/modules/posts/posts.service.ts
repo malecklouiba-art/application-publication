@@ -45,7 +45,7 @@ export class PostsService {
 
   async update(id: string, workspaceId: string, userId: string, dto: UpdatePostDto) {
     await this.getOne(id, workspaceId, userId);
-    const post = await this.postsRepository.update(id, dto);
+    const post = await this.postsRepository.update(id, workspaceId, dto);
     if (dto.scheduledAt) {
       await this.publishQueue.schedule(post.id, new Date(dto.scheduledAt));
     }

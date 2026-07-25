@@ -19,9 +19,10 @@ export function useUploadMedia(workspaceId: string | null) {
   });
 }
 
-export function useGenerateAiText() {
+export function useGenerateAiText(workspaceId: string | null) {
   return useMutation({
-    mutationFn: (input: GenerateTextInput) => generateAiText(input),
+    mutationFn: (input: Omit<GenerateTextInput, 'workspaceId'>) =>
+      generateAiText({ ...input, workspaceId: workspaceId as string }),
   });
 }
 

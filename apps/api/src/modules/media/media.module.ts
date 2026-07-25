@@ -6,6 +6,7 @@ import { MediaRepository } from './media.repository';
 import { WorkspacesModule } from '../workspaces/workspaces.module';
 import { TagsModule } from '../tags/tags.module';
 import { ImageProcessorService } from './processing/image-processor.service';
+import { FileSignatureValidator } from './validation/file-signature.validator';
 import { MEDIA_STORAGE_DRIVER } from './storage/media-storage.interface';
 import { LocalMediaStorageDriver } from './storage/local-media-storage.driver';
 import { S3MediaStorageDriver } from './storage/s3-media-storage.driver';
@@ -17,6 +18,7 @@ import { S3MediaStorageDriver } from './storage/s3-media-storage.driver';
     MediaService,
     MediaRepository,
     ImageProcessorService,
+    FileSignatureValidator,
     LocalMediaStorageDriver,
     S3MediaStorageDriver,
     {
@@ -32,5 +34,6 @@ import { S3MediaStorageDriver } from './storage/s3-media-storage.driver';
       ) => (config.get<string>('s3.accessKeyId') ? s3 : local),
     },
   ],
+  exports: [MediaRepository],
 })
 export class MediaModule {}

@@ -45,6 +45,7 @@ export class PostsRepository {
         schedule: dto.scheduledAt
           ? {
               create: {
+                workspaceId: dto.workspaceId,
                 scheduledAt: new Date(dto.scheduledAt),
                 timezone: dto.timezone ?? 'UTC',
                 isRecurring: dto.isRecurring ?? false,
@@ -85,7 +86,7 @@ export class PostsRepository {
     });
   }
 
-  async update(id: string, dto: UpdatePostDto): Promise<Post> {
+  async update(id: string, workspaceId: string, dto: UpdatePostDto): Promise<Post> {
     return this.prisma.client.$transaction(async (tx) => {
       if (dto.mediaIds) {
         await tx.postMedia.deleteMany({ where: { postId: id } });
@@ -113,6 +114,7 @@ export class PostsRepository {
             ? {
                 upsert: {
                   create: {
+                    workspaceId,
                     scheduledAt: new Date(dto.scheduledAt),
                     timezone: dto.timezone ?? 'UTC',
                     isRecurring: dto.isRecurring ?? false,

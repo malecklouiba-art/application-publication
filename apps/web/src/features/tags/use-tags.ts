@@ -8,6 +8,11 @@ export function useTags(workspaceId: string | null) {
     queryKey: ['workspaces', workspaceId, 'tags'],
     queryFn: () => listTags(workspaceId as string),
     enabled: Boolean(workspaceId),
+    // Create/delete already invalidate this explicitly — the tag list
+    // otherwise changes rarely, so a longer staleTime just cuts redundant
+    // refetches (this query is hit from both the media library and every
+    // media detail dialog open).
+    staleTime: 5 * 60_000,
   });
 }
 

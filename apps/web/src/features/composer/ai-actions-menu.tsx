@@ -11,6 +11,7 @@ import {
 import { AI_ACTIONS, AI_ACTION_LABELS, type AiAction } from '@app/types';
 import { useComposerDraftStore } from '@/store/composer-draft-store';
 import { useUiStore } from '@/store/ui-store';
+import { useWorkspaceStore } from '@/store/workspace-store';
 import { useGenerateAiText } from './use-composer';
 import { ApiError } from '@/lib/api-client';
 
@@ -19,7 +20,8 @@ export function AiActionsMenu() {
   const setCaption = useComposerDraftStore((state) => state.setCaption);
   const media = useComposerDraftStore((state) => state.media);
   const previewPlatform = useUiStore((state) => state.previewPlatform);
-  const generate = useGenerateAiText();
+  const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+  const generate = useGenerateAiText(workspaceId);
 
   function runAction(action: AiAction) {
     if (action === 'ANALYZE_MEDIA') {
@@ -28,7 +30,7 @@ export function AiActionsMenu() {
         return;
       }
       generate.mutate(
-        { action, mediaUrl: media[0].url, text: caption || undefined },
+        { action, mediaId: media[0].id, text: caption || undefined },
         { onSuccess: ({ result }) => setCaption(result) },
       );
       return;

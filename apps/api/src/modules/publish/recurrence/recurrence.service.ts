@@ -61,6 +61,7 @@ export class RecurrenceService {
         },
         schedule: {
           create: {
+            workspaceId: post.workspaceId,
             scheduledAt: next,
             timezone: schedule.timezone,
             isRecurring: true,

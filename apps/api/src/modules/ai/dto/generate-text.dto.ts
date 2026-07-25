@@ -1,8 +1,11 @@
-import { IsEnum, IsOptional, IsString, IsUrl, MaxLength } from 'class-validator';
+import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 import { AI_ACTIONS, type AiAction } from '@app/types';
 import { SocialPlatform } from '@app/database';
 
 export class GenerateTextDto {
+  @IsString()
+  workspaceId!: string;
+
   @IsEnum(AI_ACTIONS)
   action!: AiAction;
 
@@ -20,7 +23,10 @@ export class GenerateTextDto {
   @IsEnum(SocialPlatform)
   platform?: SocialPlatform;
 
+  // Looked up server-side and scoped to workspaceId (see AiService) —
+  // deliberately not a URL, to keep the ANALYZE_MEDIA fetch from ever being
+  // pointed at an attacker-supplied address (SSRF).
   @IsOptional()
-  @IsUrl({ require_tld: false })
-  mediaUrl?: string;
+  @IsString()
+  mediaId?: string;
 }

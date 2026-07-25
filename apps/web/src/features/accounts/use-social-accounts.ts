@@ -13,6 +13,10 @@ export function useSocialAccounts(workspaceId: string | null) {
     queryKey: ['workspaces', workspaceId, 'social-accounts'],
     queryFn: () => listSocialAccounts(workspaceId as string),
     enabled: Boolean(workspaceId),
+    // Connect/disconnect already invalidate this explicitly — a longer
+    // staleTime here only cuts redundant background refetches, since the
+    // account list otherwise changes rarely.
+    staleTime: 5 * 60_000,
   });
 }
 

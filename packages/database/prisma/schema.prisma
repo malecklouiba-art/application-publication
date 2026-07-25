@@ -126,7 +126,7 @@ model User {
 model Session {
   id               String   @id @default(cuid())
   userId           String
-  refreshTokenHash String
+  refreshTokenHash String   @unique
   userAgent        String?
   ipAddress        String?
   expiresAt        DateTime
@@ -172,6 +172,7 @@ model WorkspaceMember {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, userId])
+  @@index([userId])
   @@map("workspace_members")
 }
 
@@ -368,6 +369,11 @@ model PostTarget {
 model Schedule {
   id                  String               @id @default(cuid())
   postId              String               @unique
+  // Denormalized from Post.workspaceId purely so the calendar's core query
+  // (workspace + date range) can hit a single compound index instead of
+  // joining through Post — kept in sync at write time by the application,
+  // not a Prisma relation (no independent lifecycle of its own).
+  workspaceId         String
   scheduledAt         DateTime
   timezone            String
   isRecurring         Boolean              @default(false)
@@ -380,6 +386,7 @@ model Schedule {
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@index([scheduledAt])
+  @@index([workspaceId, scheduledAt])
   @@map("schedules")
 }
 

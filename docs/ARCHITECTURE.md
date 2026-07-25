@@ -63,7 +63,7 @@ Points clés :
 | 5 (fait) | Calendrier drag-and-drop, file d'attente (publication effective via BullMQ), historique                 |
 | 6 (fait) | Médiathèque avancée (S3, compression, dossiers/tags/favoris — l'upload de base existe depuis la Phase 4) |
 | 7 (fait) | Automatisations (récurrence avancée, duplication de campagnes)                                          |
-| 8        | Durcissement sécurité, tests e2e, observabilité, performance                                            |
+| 8 (fait) | Durcissement sécurité, tests e2e, observabilité, performance                                            |
 
 ## Limitation connue de cet environnement
 
@@ -239,6 +239,87 @@ tables `Tag`/`MediaTag` — cette phase les branche entièrement, sans migration
   (menu ⋮ → Dupliquer) avec redirection réelle vers le composer ; création
   d'un post hebdomadaire avec date de fin via le formulaire, persistance
   vérifiée en base.
+
+## Phase 8 — Durcissement sécurité, tests e2e, observabilité, performance
+
+Un audit ciblé (agent d'exploration dédié) a précédé cette phase pour
+identifier précisément ce qui manquait plutôt que de deviner — le résultat
+le plus significatif a été une véritable vulnérabilité SSRF, corrigée
+ci-dessous.
+
+- **Rate limiting** : `@nestjs/throttler` en garde globale (100 req/min/IP
+  par défaut) ; `/api/auth/login` et `/api/auth/register` resserrés à
+  5/min/IP via `@Throttle()`, seuls endpoints réellement exposés au
+  brute-force. Validé par un test e2e qui déclenche réellement un 429.
+- **En-têtes de sécurité** : `helmet` (CSP désactivée volontairement — cette
+  API sert des médias uploadés directement, pas de HTML à protéger d'un
+  script injecté ; toutes les autres protections restent actives : HSTS,
+  X-Frame-Options, nosniff, etc.).
+- **Secrets validés au démarrage** : `validateEnv` (nouveau, câblé dans
+  `ConfigModule.forRoot`) refuse de démarrer si `JWT_ACCESS_SECRET`,
+  `JWT_REFRESH_SECRET`, `OAUTH_STATE_SECRET` ou `TOKEN_ENCRYPTION_KEY` sont
+  absents, trop courts, ou encore à la valeur `change-me` de
+  `.env.example` — avant cette phase, ces secrets tombaient silencieusement
+  à une chaîne vide et l'application démarrait quand même.
+- **Faille SSRF corrigée (module IA)** : `POST /api/ai/generate` (action
+  `ANALYZE_MEDIA`) faisait un `fetch()` sur une URL entièrement fournie par
+  le client, sans aucune vérification d'appartenance à un workspace —
+  un utilisateur authentifié pouvait faire émettre à l'API des requêtes
+  vers n'importe quelle adresse (y compris le réseau interne). Corrigé en
+  remplaçant `mediaUrl` par `mediaId`, résolu côté serveur via
+  `MediaRepository` et cadré par workspace ; `workspaceId` est désormais
+  obligatoire sur ce endpoint (il ne l'était pas du tout).
+- **Validation réelle du contenu des uploads** : `FileSignatureValidator`
+  (package `file-type`, chargé en `import()` dynamique — même contournement
+  ESM/CJS que `gemini.client.ts`) inspecte la signature binaire réelle du
+  fichier au lieu de faire confiance au `Content-Type` déclaré par le
+  client, seul rempart auparavant. Le type détecté (pas celui du client)
+  devient la source de vérité stockée en base.
+- **IDOR corrigé (reprogrammation calendrier)** : découvert en construisant
+  cette phase — `PATCH /api/schedules/:postId` ne vérifiait que
+  l'appartenance de l'appelant à *un* workspace, jamais que le post visé
+  appartenait à *ce* workspace précis. Un membre du workspace B pouvait donc
+  reprogrammer un post du workspace A en passant son propre `workspaceId`
+  (légitime) à côté du `postId` d'un tiers. Corrigé avec la même occasion
+  que la dénormalisation `Schedule.workspaceId` ci-dessous ; couvert par un
+  test e2e de non-régression explicite.
+- **Index base de données** (migration `phase8_security_indexes`,
+  avec backfill SQL) : `Session.refreshTokenHash` (`@unique` — était sans
+  index alors qu'il est lu à chaque rafraîchissement de session et chaque
+  déconnexion) ; `WorkspaceMember.userId` (la recherche "workspaces d'un
+  utilisateur" était menée par l'index composite `[workspaceId, userId]`,
+  mal orienté pour cette direction) ; `Schedule.workspaceId` dénormalisé
+  depuis `Post.workspaceId` + index composite `[workspaceId, scheduledAt]`
+  (la requête cœur du calendrier traversait `Post` sans index adapté à ce
+  filtre précis).
+- **Observabilité** : `GET /api/health` (`@nestjs/terminus`, vérifie
+  Postgres et Redis, sans authentification — destiné aux sondes
+  d'infrastructure). `RequestIdMiddleware` génère (ou reprend) un
+  `x-request-id` par requête, propagé dans les logs d'accès, les logs
+  d'erreur et le corps JSON des réponses d'erreur, pour pouvoir relier les
+  trois.
+- **Performance frontend** : `next.config.ts` restreint
+  `images.remotePatterns` à l'origine réelle de l'API (et, via
+  `NEXT_PUBLIC_MEDIA_HOSTS`, à un domaine S3/CDN) au lieu d'un joker HTTPS
+  universel — l'optimiseur d'images de Next.js ne doit pas pouvoir
+  proxy-fetcher n'importe quelle URL. `staleTime` allongé (5 min) pour les
+  données de référence qui changent rarement et sont déjà invalidées
+  explicitement par leurs propres mutations (comptes sociaux, membres
+  d'espace, tags, dossiers média).
+- **Tests e2e réels** (`apps/api/test/`, contre Postgres + Redis natifs de
+  ce bac à sable, pas de mocks) : flux d'authentification complet
+  (inscription, doublon d'email, connexion, rotation du refresh token,
+  déconnexion, accès non authentifié refusé, rate limiting) et isolation
+  inter-workspace (un utilisateur du workspace B ne peut ni lire, ni
+  reprogrammer, ni dupliquer, ni supprimer une ressource du workspace A —
+  y compris le cas de l'IDOR corrigé ci-dessus, testé explicitement pour
+  éviter une régression silencieuse).
+- Validé de bout en bout : `pnpm turbo run lint build test` vert sur les 4
+  packages, 12 tests e2e passants contre une vraie base, health check
+  répondant `{"status":"ok"}`, en-têtes Helmet et `x-request-id` confirmés
+  par requête réelle, session applicative complète (inscription →
+  dashboard → composer → médiathèque) revérifiée dans un vrai navigateur
+  après l'ensemble des changements.
 
 ### Note technique : pourquoi `packages/types` est un fichier unique
 

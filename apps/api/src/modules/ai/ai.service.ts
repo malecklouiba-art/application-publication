@@ -1,18 +1,37 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PLATFORM_LABELS, type AiAction } from '@app/types';
 import { GeminiClient, type InlineImage } from './gemini.client';
+import { MediaRepository } from '../media/media.repository';
+import { WorkspacesRepository } from '../workspaces/workspaces.repository';
 import type { GenerateTextDto } from './dto/generate-text.dto';
 
 @Injectable()
 export class AiService {
-  constructor(private readonly gemini: GeminiClient) {}
+  constructor(
+    private readonly gemini: GeminiClient,
+    private readonly mediaRepository: MediaRepository,
+    private readonly workspacesRepository: WorkspacesRepository,
+  ) {}
 
-  async generate(dto: GenerateTextDto): Promise<string> {
+  async generate(userId: string, dto: GenerateTextDto): Promise<string> {
+    const workspace = await this.workspacesRepository.findByIdForUser(dto.workspaceId, userId);
+    if (!workspace) {
+      throw new NotFoundException('Workspace not found');
+    }
+
     if (dto.action === 'ANALYZE_MEDIA') {
-      if (!dto.mediaUrl) {
-        throw new BadRequestException('mediaUrl is required for the ANALYZE_MEDIA action');
+      if (!dto.mediaId) {
+        throw new BadRequestException('mediaId is required for the ANALYZE_MEDIA action');
       }
-      const image = await this.fetchImageAsInlineData(dto.mediaUrl);
+      const media = await this.mediaRepository.findByIdInWorkspace(dto.mediaId, dto.workspaceId);
+      if (!media) {
+        throw new NotFoundException('Media not found');
+      }
+
+      // media.url always points at storage this app itself wrote to (local
+      // disk or the configured S3 bucket) — never client-supplied, which is
+      // what keeps this fetch from being an SSRF vector.
+      const image = await this.fetchImageAsInlineData(media.url);
       const prompt = buildAnalyzeMediaPrompt(dto.text);
       return this.gemini.generateText(prompt, image);
     }

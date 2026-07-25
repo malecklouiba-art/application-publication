@@ -1,9 +1,9 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { MediaType } from '@app/database';
 import { MediaRepository, type ListMediaFilters, type MediaWithTags } from './media.repository';
 import { WorkspacesRepository } from '../workspaces/workspaces.repository';
 import { TagsRepository } from '../tags/tags.repository';
 import { ImageProcessorService } from './processing/image-processor.service';
+import { FileSignatureValidator } from './validation/file-signature.validator';
 import type { UpdateMediaDto } from './dto/update-media.dto';
 import type { UploadMediaDto } from './dto/upload-media.dto';
 import { MEDIA_STORAGE_DRIVER, type MediaStorageDriver } from './storage/media-storage.interface';
@@ -21,6 +21,7 @@ export class MediaService {
     private readonly workspacesRepository: WorkspacesRepository,
     private readonly tagsRepository: TagsRepository,
     private readonly imageProcessor: ImageProcessorService,
+    private readonly fileSignatureValidator: FileSignatureValidator,
     @Inject(MEDIA_STORAGE_DRIVER) private readonly storage: MediaStorageDriver,
   ) {}
 
@@ -31,16 +32,17 @@ export class MediaService {
   ): Promise<MediaWithTags> {
     await this.assertWorkspaceAccess(dto.workspaceId, userId);
 
-    const type = resolveMediaType(file.mimetype);
-    if (!type) {
-      throw new BadRequestException('Only image or video files can be uploaded');
-    }
     if (file.size > MAX_UPLOAD_BYTES) {
       throw new BadRequestException('File exceeds the 25MB upload limit');
     }
 
+    // The detected mime type — sniffed from the file's actual bytes, not
+    // the client-declared Content-Type — is what gets trusted and stored
+    // from here on, closing off upload-type spoofing entirely.
+    const { mimeType, type } = await this.fileSignatureValidator.detect(file.buffer);
+
     if (type === 'IMAGE') {
-      const processed = await this.imageProcessor.process(file.buffer, file.mimetype);
+      const processed = await this.imageProcessor.process(file.buffer, mimeType);
       const [stored, thumbnail] = await Promise.all([
         this.storage.save(processed.buffer, file.originalname, processed.mimeType),
         this.storage.save(processed.thumbnailBuffer, `thumb-${file.originalname}`, 'image/webp'),
@@ -62,7 +64,7 @@ export class MediaService {
       });
     }
 
-    const stored = await this.storage.save(file.buffer, file.originalname, file.mimetype);
+    const stored = await this.storage.save(file.buffer, file.originalname, mimeType);
 
     return this.mediaRepository.create({
       workspaceId: dto.workspaceId,
@@ -70,7 +72,7 @@ export class MediaService {
       type,
       url: stored.url,
       fileName: file.originalname,
-      mimeType: file.mimetype,
+      mimeType,
       sizeBytes: file.size,
       altText: dto.altText,
       folder: dto.folder,
@@ -119,10 +121,4 @@ export class MediaService {
       throw new NotFoundException('Workspace not found');
     }
   }
-}
-
-function resolveMediaType(mimeType: string): MediaType | null {
-  if (mimeType.startsWith('image/')) return 'IMAGE';
-  if (mimeType.startsWith('video/')) return 'VIDEO';
-  return null;
 }

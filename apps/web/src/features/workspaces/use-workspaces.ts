@@ -28,6 +28,9 @@ export function useWorkspaceMembers(workspaceId: string | null) {
     queryKey: ['workspaces', workspaceId, 'members'],
     queryFn: () => listWorkspaceMembers(workspaceId as string),
     enabled: Boolean(workspaceId),
+    // Invites already invalidate this explicitly — membership otherwise
+    // changes rarely, so a longer staleTime just cuts redundant refetches.
+    staleTime: 5 * 60_000,
   });
 }
 

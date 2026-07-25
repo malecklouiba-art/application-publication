@@ -304,11 +304,15 @@ export const AI_ACTION_LABELS: Record<AiAction, string> = {
 };
 
 export interface GenerateTextInput {
+  workspaceId: string;
   action: AiAction;
   text?: string;
   topic?: string;
   platform?: SocialPlatform;
-  mediaUrl?: string;
+  // References an already-uploaded media by id (never a raw URL) — the
+  // server resolves it to that media's own stored URL, scoped to
+  // workspaceId, instead of trusting a client-supplied URL directly.
+  mediaId?: string;
 }
 
 export interface GenerateTextOutput {

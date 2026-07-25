@@ -24,6 +24,9 @@ export function useFolders(workspaceId: string | null) {
     queryKey: ['workspaces', workspaceId, 'media-folders'],
     queryFn: () => listFolders(workspaceId as string),
     enabled: Boolean(workspaceId),
+    // Upload/update already invalidate this explicitly — the folder list
+    // otherwise changes rarely.
+    staleTime: 5 * 60_000,
   });
 }
 
