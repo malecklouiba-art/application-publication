@@ -7,12 +7,14 @@ import { PublisherRegistry } from './publisher-registry';
 import { PublishError } from './publishers/publisher.interface';
 import { decryptToken } from '../../common/crypto/token-cipher';
 import { PUBLISH_QUEUE_NAME, type PublishJobData } from './publish-queue.service';
+import { RecurrenceService } from './recurrence/recurrence.service';
 
 const POST_WITH_TARGETS_INCLUDE = {
   media: { include: { media: true }, orderBy: { position: 'asc' as const } },
   targets: {
     include: { socialAccount: { include: { oauthToken: true } } },
   },
+  schedule: true,
 };
 
 @Processor(PUBLISH_QUEUE_NAME)
@@ -23,6 +25,7 @@ export class PublishProcessor extends WorkerHost {
   constructor(
     private readonly prisma: PrismaService,
     private readonly publishers: PublisherRegistry,
+    private readonly recurrenceService: RecurrenceService,
     config: ConfigService,
   ) {
     super();
@@ -108,5 +111,12 @@ export class PublishProcessor extends WorkerHost {
         relatedPostId: post.id,
       },
     });
+
+    // Chains to the next occurrence regardless of this attempt's outcome —
+    // a single failed run (e.g. an expired token) shouldn't silently end an
+    // otherwise-healthy recurring series.
+    if (post.schedule?.isRecurring) {
+      await this.recurrenceService.scheduleNext(post);
+    }
   }
 }

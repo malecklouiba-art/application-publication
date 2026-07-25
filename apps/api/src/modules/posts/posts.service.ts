@@ -58,6 +58,23 @@ export class PostsService {
     return this.postsRepository.delete(id);
   }
 
+  // Clones a post's content into a fresh draft — no schedule, no recurrence,
+  // no carried-over publish history — so the user lands on a blank slate to
+  // adjust before scheduling it themselves ("reuse this campaign").
+  async duplicate(id: string, workspaceId: string, userId: string) {
+    const source = await this.getOne(id, workspaceId, userId);
+    return this.postsRepository.create(userId, {
+      workspaceId,
+      type: source.type,
+      caption: source.caption ?? undefined,
+      altText: source.altText ?? undefined,
+      location: source.location ?? undefined,
+      firstComment: source.firstComment ?? undefined,
+      mediaIds: source.media.map((item) => item.mediaId),
+      socialAccountIds: source.targets.map((target) => target.socialAccountId),
+    });
+  }
+
   private async assertWorkspaceAccess(workspaceId: string, userId: string): Promise<void> {
     const workspace = await this.workspacesRepository.findByIdForUser(workspaceId, userId);
     if (!workspace) {

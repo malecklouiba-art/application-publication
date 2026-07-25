@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { MediaAssetDto, PostDto, PostType } from '@app/types';
+import type { MediaAssetDto, PostDto, PostType, RecurrenceFrequency } from '@app/types';
 
 interface ComposerDraftState {
   editingPostId: string | null;
@@ -11,6 +11,10 @@ interface ComposerDraftState {
   media: MediaAssetDto[];
   socialAccountIds: string[];
   scheduledAt: string | null;
+  isRecurring: boolean;
+  recurrenceFrequency: RecurrenceFrequency;
+  recurrenceRule: string;
+  recurrenceEndsAt: string | null;
 
   setType: (type: PostType) => void;
   setCaption: (caption: string) => void;
@@ -21,6 +25,10 @@ interface ComposerDraftState {
   removeMedia: (mediaId: string) => void;
   toggleAccount: (accountId: string) => void;
   setScheduledAt: (scheduledAt: string | null) => void;
+  setIsRecurring: (isRecurring: boolean) => void;
+  setRecurrenceFrequency: (frequency: RecurrenceFrequency) => void;
+  setRecurrenceRule: (rule: string) => void;
+  setRecurrenceEndsAt: (date: string | null) => void;
   loadFromPost: (post: PostDto) => void;
   reset: () => void;
 }
@@ -35,6 +43,10 @@ const initialState = {
   media: [] as MediaAssetDto[],
   socialAccountIds: [] as string[],
   scheduledAt: null as string | null,
+  isRecurring: false,
+  recurrenceFrequency: 'NONE' as RecurrenceFrequency,
+  recurrenceRule: '',
+  recurrenceEndsAt: null as string | null,
 };
 
 // Shared between the Composer form and the always-visible PreviewPanel:
@@ -57,6 +69,10 @@ export const useComposerDraftStore = create<ComposerDraftState>((set) => ({
         : [...state.socialAccountIds, accountId],
     })),
   setScheduledAt: (scheduledAt) => set({ scheduledAt }),
+  setIsRecurring: (isRecurring) => set({ isRecurring }),
+  setRecurrenceFrequency: (recurrenceFrequency) => set({ recurrenceFrequency }),
+  setRecurrenceRule: (recurrenceRule) => set({ recurrenceRule }),
+  setRecurrenceEndsAt: (recurrenceEndsAt) => set({ recurrenceEndsAt }),
   loadFromPost: (post) =>
     set({
       editingPostId: post.id,
@@ -68,6 +84,10 @@ export const useComposerDraftStore = create<ComposerDraftState>((set) => ({
       media: post.media.map((item) => item.media),
       socialAccountIds: post.targets.map((target) => target.socialAccountId),
       scheduledAt: post.schedule?.scheduledAt ?? null,
+      isRecurring: post.schedule?.isRecurring ?? false,
+      recurrenceFrequency: post.schedule?.recurrenceFrequency ?? 'NONE',
+      recurrenceRule: post.schedule?.recurrenceRule ?? '',
+      recurrenceEndsAt: post.schedule?.recurrenceEndsAt ?? null,
     }),
   reset: () => set(initialState),
 }));

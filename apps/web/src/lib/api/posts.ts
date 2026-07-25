@@ -39,3 +39,9 @@ export function updatePost(
 export function deletePost(workspaceId: string, postId: string): Promise<void> {
   return apiFetch<void>(`/api/posts/${postId}?workspaceId=${workspaceId}`, { method: 'DELETE' });
 }
+
+export function duplicatePost(workspaceId: string, postId: string): Promise<PostDto> {
+  return apiFetch<PostDto>(`/api/posts/${postId}/duplicate?workspaceId=${workspaceId}`, {
+    method: 'POST',
+  });
+}

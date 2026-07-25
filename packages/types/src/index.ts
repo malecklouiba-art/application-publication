@@ -176,13 +176,25 @@ export interface PostTargetDto {
   socialAccount: SocialAccountDto;
 }
 
+export const RECURRENCE_FREQUENCIES = ['NONE', 'DAILY', 'WEEKLY', 'MONTHLY', 'CUSTOM'] as const;
+export type RecurrenceFrequency = (typeof RECURRENCE_FREQUENCIES)[number];
+
+export const RECURRENCE_FREQUENCY_LABELS: Record<RecurrenceFrequency, string> = {
+  NONE: 'Ne se répète pas',
+  DAILY: 'Tous les jours',
+  WEEKLY: 'Toutes les semaines',
+  MONTHLY: 'Tous les mois',
+  CUSTOM: 'Intervalle personnalisé',
+};
+
 export interface ScheduleDto {
   id: string;
   scheduledAt: string;
   timezone: string;
   isRecurring: boolean;
-  recurrenceFrequency: 'NONE' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'CUSTOM';
+  recurrenceFrequency: RecurrenceFrequency;
   recurrenceRule?: string | null;
+  recurrenceEndsAt?: string | null;
 }
 
 // Mirrors the shape returned by GET /api/posts (Prisma post + its relations).
@@ -215,6 +227,10 @@ export interface CreatePostInput {
   socialAccountIds: string[];
   scheduledAt?: string;
   timezone?: string;
+  isRecurring?: boolean;
+  recurrenceFrequency?: RecurrenceFrequency;
+  recurrenceRule?: string;
+  recurrenceEndsAt?: string;
 }
 
 // Mirrors GET /api/schedules — a Schedule row with its Post (and that post's

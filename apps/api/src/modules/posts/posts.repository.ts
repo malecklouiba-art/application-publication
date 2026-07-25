@@ -50,6 +50,7 @@ export class PostsRepository {
                 isRecurring: dto.isRecurring ?? false,
                 recurrenceFrequency: dto.recurrenceFrequency ?? 'NONE',
                 recurrenceRule: dto.recurrenceRule,
+                recurrenceEndsAt: dto.recurrenceEndsAt ? new Date(dto.recurrenceEndsAt) : undefined,
               },
             }
           : undefined,
@@ -117,6 +118,7 @@ export class PostsRepository {
                     isRecurring: dto.isRecurring ?? false,
                     recurrenceFrequency: dto.recurrenceFrequency ?? 'NONE',
                     recurrenceRule: dto.recurrenceRule,
+                    recurrenceEndsAt: dto.recurrenceEndsAt ? new Date(dto.recurrenceEndsAt) : undefined,
                   },
                   update: {
                     scheduledAt: new Date(dto.scheduledAt),
@@ -124,6 +126,7 @@ export class PostsRepository {
                     isRecurring: dto.isRecurring ?? false,
                     recurrenceFrequency: dto.recurrenceFrequency ?? 'NONE',
                     recurrenceRule: dto.recurrenceRule,
+                    recurrenceEndsAt: dto.recurrenceEndsAt ? new Date(dto.recurrenceEndsAt) : undefined,
                   },
                 },
               }

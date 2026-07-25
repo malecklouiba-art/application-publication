@@ -50,6 +50,15 @@ export class PostsController {
     return this.postsService.update(id, workspaceId, user.id, dto);
   }
 
+  @Post(':id/duplicate')
+  duplicate(
+    @Param('id') id: string,
+    @Query('workspaceId') workspaceId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.postsService.duplicate(id, workspaceId, user.id);
+  }
+
   @Delete(':id')
   delete(
     @Param('id') id: string,

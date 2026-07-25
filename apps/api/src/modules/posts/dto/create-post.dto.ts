@@ -65,4 +65,8 @@ export class CreatePostDto {
   @IsOptional()
   @IsString()
   recurrenceRule?: string;
+
+  @IsOptional()
+  @IsDateString()
+  recurrenceEndsAt?: string;
 }

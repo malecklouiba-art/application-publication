@@ -2,7 +2,7 @@
 
 import { useDraggable } from '@dnd-kit/core';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Repeat } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PLATFORM_ACCENT } from '@/features/accounts/platform-meta';
 import type { CalendarScheduleDto } from '@app/types';
@@ -41,6 +41,9 @@ export function PostChip({ schedule }: { schedule: CalendarScheduleDto }) {
     >
       {platform && <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', PLATFORM_ACCENT[platform])} />}
       <span className="text-muted-foreground shrink-0 tabular-nums">{time}</span>
+      {schedule.isRecurring && (
+        <Repeat className="text-muted-foreground h-3 w-3 shrink-0" aria-label="Récurrent" />
+      )}
       <span className="truncate">{schedule.post.caption || 'Sans légende'}</span>
       {isFailed && <AlertTriangle className="text-destructive ml-auto h-3 w-3 shrink-0" />}
     </button>

@@ -56,6 +56,16 @@ function ComposerPageContent() {
       socialAccountIds: draft.socialAccountIds,
       scheduledAt: draft.scheduledAt ?? undefined,
       timezone: draft.scheduledAt ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined,
+      isRecurring: draft.scheduledAt ? draft.isRecurring : undefined,
+      recurrenceFrequency: draft.scheduledAt && draft.isRecurring ? draft.recurrenceFrequency : undefined,
+      recurrenceRule:
+        draft.scheduledAt && draft.isRecurring && draft.recurrenceRule
+          ? draft.recurrenceRule
+          : undefined,
+      recurrenceEndsAt:
+        draft.scheduledAt && draft.isRecurring && draft.recurrenceEndsAt
+          ? draft.recurrenceEndsAt
+          : undefined,
     };
 
     if (postId) {

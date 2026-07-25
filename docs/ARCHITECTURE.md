@@ -62,7 +62,7 @@ Points clés :
 | 4 (fait) | Studio de création (upload média, éditeur, IA Gemini) relié en temps réel au panneau de prévisualisation |
 | 5 (fait) | Calendrier drag-and-drop, file d'attente (publication effective via BullMQ), historique                 |
 | 6 (fait) | Médiathèque avancée (S3, compression, dossiers/tags/favoris — l'upload de base existe depuis la Phase 4) |
-| 7        | Automatisations (récurrence avancée, duplication de campagnes)                                          |
+| 7 (fait) | Automatisations (récurrence avancée, duplication de campagnes)                                          |
 | 8        | Durcissement sécurité, tests e2e, observabilité, performance                                            |
 
 ## Limitation connue de cet environnement
@@ -200,6 +200,45 @@ tables `Tag`/`MediaTag` — cette phase les branche entièrement, sans migration
   édition texte alternatif/dossier → favori → création et assignation d'un
   tag → filtres dossier/tag/recherche/favoris → suppression, chaque étape
   vérifiée par capture d'écran et requête SQL directe.
+
+## Phase 7 — Automatisations avancées
+
+- **Récurrence** : `RecurrenceService` (colocalisé dans `PublishModule` plutôt
+  que dans un module dédié — il dépend de `PublishQueueService`, et
+  `PublishProcessor` dépend de lui pour enchaîner l'occurrence suivante ;
+  un module séparé aurait créé un import circulaire entre modules sans
+  bénéfice architectural réel). Après chaque tentative de publication d'un
+  post récurrent (succès, échec ou succès partiel — un échec ponctuel ne doit
+  pas arrêter une série saine), `PublishProcessor` appelle
+  `recurrenceService.scheduleNext(post)` : celui-ci calcule la prochaine date
+  via `nextOccurrenceDate` (pure, testée unitairement — quotidien/hebdo/mensuel
+  avec clamp de fin de mois pour éviter qu'un 31 janvier ne saute à mars/
+  intervalle personnalisé en jours), clone le post via Prisma directement
+  (même approche que `PublishProcessor` lui-même, hors `PostsRepository` —
+  contexte de job de fond de confiance, pas une requête HTTP) et le
+  replanifie via `PublishQueueService`, jusqu'à `recurrenceEndsAt` s'il est
+  défini.
+- **UI de récurrence** (Studio de création, section "Programmation") :
+  bascule "Répéter cette publication", sélecteur de fréquence, champ
+  d'intervalle personnalisé (jours) et date de fin optionnelle — tout est
+  stocké dans `composer-draft-store` et repris à l'édition (`loadFromPost`).
+- **Duplication** : `POST /api/posts/:id/duplicate` clone légende, texte
+  alternatif, lieu, premier commentaire, médias et cibles dans un nouveau
+  post **brouillon** (aucune programmation ni récurrence reprise). Le
+  frontend (`useDuplicatePost`) redirige immédiatement vers
+  `/composer?postId=<nouveauId>` pour ajuster puis reprogrammer. Action
+  accessible depuis un menu (icône ⋮) sur chaque ligne de la File d'attente
+  et de l'Historique.
+- Un indicateur (icône de répétition) marque les posts récurrents dans la
+  File d'attente, l'Historique et le calendrier.
+- Validé de bout en bout dans ce bac à sable avec Postgres + Redis natifs :
+  création d'un post quotidien programmé dans quelques secondes → échec de
+  publication (compte de test sans token OAuth, comportement attendu) →
+  vérification que `RecurrenceService` a bien créé et programmé l'occurrence
+  du lendemain (log + requête SQL) ; duplication d'un post via l'interface
+  (menu ⋮ → Dupliquer) avec redirection réelle vers le composer ; création
+  d'un post hebdomadaire avec date de fin via le formulaire, persistance
+  vérifiée en base.
 
 ### Note technique : pourquoi `packages/types` est un fichier unique
 
